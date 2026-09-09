@@ -1,0 +1,9 @@
+code,label,value,LE_label
+10,Tree cover,3,Natural Vegetation
+20,Shrubland,3,Natural Vegetation
+30,Grassland,3,Natural Vegetation
+40,Cropland,2,Cultivated Vegetation
+50,Built-up,1,Artificial Surface
+60,Bare / sparse vegetation,4,Bare Areas
+80,Permanent water bodies,5,Water
+90,Herbaceous wetland,3,Natural Vegetation

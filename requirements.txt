@@ -1,0 +1,10 @@
+numpy
+pandas
+scikit-learn
+rasterio
+pyproj
+geopandas
+joblib
+matplotlib
+scipy
+openpyxl

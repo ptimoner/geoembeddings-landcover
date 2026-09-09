@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geoembeddings-landcover"
+version = "1.0.0"
+description = "Random Forest land cover classification from TESSERA/AlphaEarth geo-embeddings"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scikit-learn",
+    "rasterio",
+    "pyproj",
+    "geopandas",
+    "joblib",
+    "matplotlib",
+    "scipy",
+    "openpyxl",
+]
+
+[tool.setuptools]
+packages = ["geoembeddings", "geoembeddings.regions"]

@@ -1,0 +1,18 @@
+﻿code,label,value,LE_label,ESA
+1,Industrial and artisanal areas,1,Artificial Surface,50
+2,Built-up areas,1,Artificial Surface,50
+3,Transport surfaces,1,Artificial Surface,50
+4,Special infrastructure surfaces,1,Artificial Surface,50
+5,Green spaces and recreational areas,3,Natural Vegetation,30
+6,"Fruit growing, viticulture, horticulture",2,Cultivated Vegetation,40
+7,Terres arables,2,Cultivated Vegetation,40
+8,"Natural grasslands, local pastures",3,Natural Vegetation,30
+9,Alpine pastures,3,Natural Vegetation,30
+10,Forest (excluding shrub forest),3,Natural Vegetation,10
+11,Shrub forest,3,Natural Vegetation,20
+12,Other wooded areas,3,Natural Vegetation,10
+13,Lakes,5,Water,80
+14,Watercourses,5,Water,80
+15,Unproductive vegetation,3,Natural Vegetation,10
+16,Non-vegetated surfaces,4,Bare Areas,60
+17,"Glaciers, permanent snow",5,Water,70

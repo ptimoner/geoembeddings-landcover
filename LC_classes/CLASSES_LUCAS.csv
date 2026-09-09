@@ -1,0 +1,30 @@
+﻿code,label,value,LE_label
+A10,Roofed built-up areas,1,Artificial Surface
+A20,Artificial non-built up areas,1,Artificial Surface
+A30,Other artificial areas,1,Artificial Surface
+B10,Cereals,2,Cultivated Vegetation
+B20,Root crops,2,Cultivated Vegetation
+B30,Non-permanent industrial crops ,2,Cultivated Vegetation
+B40,"Dry pulses, vegetables and flowers ",2,Cultivated Vegetation
+B50,Fodder crops,2,Cultivated Vegetation
+B70,Permanent crops: fruit trees,2,Cultivated Vegetation
+B80,Other permanent crops,2,Cultivated Vegetation
+C10,Broadleaved woodland,3,Natural Vegetation
+C20,Coniferous woodland,3,Natural Vegetation
+C30,Mixed woodland,3,Natural Vegetation
+D10,Shrubland with sparse tree cover,3,Natural Vegetation
+D20,Shrubland without tree cover,3,Natural Vegetation
+E10,Grassland with sparse tree/shrub cover,3,Natural Vegetation
+E20,Grassland without tree/shrub cover,3,Natural Vegetation
+E30,Spontaneously re-vegetated surfaces,3,Natural Vegetation
+F10,Rocks and stones,4,Bare Areas
+F20,Sand,4,Bare Areas
+F30,Lichens and moss,4,Bare Areas
+F40,Other bare soil,4,Bare Areas
+G10,Inland water bodies,5,Water
+G20,Inland running water,5,Water
+G30,Transitional water bodies,5,Water
+G40,Sea and ocean,5,Water
+G50,"Glaciers, permanent snow",5,Water
+H10,Inland wetlands,3,Natural Vegetation
+H20,Coastal wetlands,3,Natural Vegetation
