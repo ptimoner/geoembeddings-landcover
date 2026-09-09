@@ -2,8 +2,8 @@
 
 Random Forest land cover classification (FAO LCCS Level-3, 5 classes) from TESSERA and
 AlphaEarth geo-embeddings, for three regions: Bern (Switzerland), Madrid (Spain), Manaus
-(Brazil). Code accompanying Timoner et al., "Exploring the potential of geo-embeddings...
-for land cover mapping."
+(Brazil). Code accompanying Timoner et al., "Exploring the potential of geo-embeddings to
+produce relevant environmental descriptors for land cover mapping."
 
 This repository contains **code only** — no raster or reference data (too large, and some
 sources aren't freely redistributable). See "Data" below for what's needed and where to
