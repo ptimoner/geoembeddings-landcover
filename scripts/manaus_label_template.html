@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manaus validation labelling</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --bg:#f6f5f1; --fg:#1d1d1b; --mut:#6b6a66; --card:#fff; --line:#d9d7d0; --acc:#2f6fb0; --warn:#b4462a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17181a; --fg:#e8e6e1; --mut:#9a988f; --card:#222326; --line:#3a3b3f; --acc:#7fb0e6; --warn:#e0896f; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:16px; }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:baseline; justify-content:space-between; }
+  h1 { font-size:18px; margin:0; }
+  .mut { color:var(--mut); }
+  #map { height:min(62vh, 600px); border:1px solid var(--line); margin-top:10px; background:#000; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
+  button { font:inherit; padding:7px 11px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; border-radius:6px; }
+  button.on { border-color:var(--acc); box-shadow:0 0 0 2px var(--acc) inset; }
+  button.s2 { border-style:dashed; }
+  kbd { font-size:12px; border:1px solid var(--line); padding:0 4px; border-radius:3px; margin-right:4px; }
+  textarea { width:100%; box-sizing:border-box; font:inherit; margin-top:10px; background:var(--card); color:var(--fg); border:1px solid var(--line); }
+  input { font:inherit; background:var(--card); color:var(--fg); border:1px solid var(--line); }
+  #msg { color:var(--warn); min-height:1.4em; margin-top:6px; }
+  details { margin-top:16px; font-size:14px; }
+  details dt { font-weight:600; margin-top:6px; }
+  details dd { margin:0 0 0 14px; color:var(--mut); }
+  .lbl { min-width:9.5em; text-align:left; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Manaus validation <span class="mut" id="pos"></span></h1>
+    <div>
+      <label class="mut">Interpreter <input id="who" size="8" placeholder="initials"></label>
+      <button id="exp">Export CSV</button>
+    </div>
+  </header>
+  <div class="mut" id="info"></div>
+  <div id="map"></div>
+  <div class="bar" id="imgs"><span class="mut">Image:</span></div>
+  <div class="bar"><span class="mut">Confidence:</span><span id="conf"></span></div>
+  <div class="bar" id="btns"></div>
+  <div id="msg"></div>
+  <textarea id="note" rows="1" placeholder="optional note"></textarea>
+  <div class="bar mut" style="font-size:13px">
+    <a id="gmaps" target="_blank" rel="noopener">Google Maps</a> · <a id="gearth" target="_blank" rel="noopener">Google Earth</a>
+    · keys: <kbd>1</kbd>–<kbd>6</kbd> label and advance, <kbd>q</kbd><kbd>w</kbd><kbd>e</kbd> confidence,
+    <kbd>←</kbd>/<kbd>→</kbd> navigate, <kbd>n</kbd> next unlabelled. Labels autosave in this browser; export the CSV when done.
+  </div>
+  <details open>
+    <summary><b>Rules and class definitions</b></summary>
+    <p>Label the <b>10 m square</b> (yellow) by the cover that dominates it (more than half), as it was around <b>2021</b>.
+      Use the very-high-resolution image closest to 2021 (opened by default; other dates in the image buttons).
+      Do not look at any land-cover map or product (ESA WorldCover, MapBiomas, Dynamic World…).
+      Use the <b>Sentinel-2 2021</b> mosaic only if the VHR images cannot decide (e.g. seasonal flooding); its use is recorded.
+      Confidence: <b>sure</b> = clearly visible; <b>probable</b> = likely but some doubt; <b>unsure</b> = guess.</p>
+    <dl>
+      <dt>Artificial Surface</dt><dd>Buildings, roads, paved or compacted surfaces, industrial and urban areas; vegetation inside them only if the square is mostly built or paved.</dd>
+      <dt>Cultivated Vegetation</dt><dd>Vegetation managed by people: cropland, plantations, and pastures (planted or regularly maintained grassland for livestock, typically on cleared forest).</dd>
+      <dt>Natural Vegetation</dt><dd>Closed and open forest, secondary regrowth, shrubland, natural grassland and savanna (campina/campinarana), herbaceous or wooded wetlands, including seasonally flooded vegetation (várzea, igapó).</dd>
+      <dt>Water</dt><dd>Open water present most of the year: rivers, lakes, ponds, reservoirs.</dd>
+      <dt>Bare</dt><dd>Bare soil, sand banks, rock, quarries or mining areas without vegetation. Not a modelled class: label it, it is excluded from the accuracy assessment.</dd>
+      <dt>Unclear</dt><dd>No usable image or cannot be decided; explain in the note.</dd>
+    </dl>
+  </details>
+</main>
+<script>
+const ITEMS = __ITEMS__;
+const KEY = "__KEY__";
+const CLASSES = ["Artificial Surface", "Cultivated Vegetation", "Natural Vegetation", "Water", "Bare", "Unclear"];
+const CONF = ["sure", "probable", "unsure"], CONF_KEYS = ["q", "w", "e"];
+const WB = id => `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${id}/{z}/{y}/{x}`;
+const S2 = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/g/{z}/{y}/{x}.jpg";
+const $ = id => document.getElementById(id);
+let LAB = {}, i = 0, conf = null, cur = null, s2seen = {};
+try { LAB = JSON.parse(localStorage.getItem(KEY) || "{}"); s2seen = JSON.parse(localStorage.getItem(KEY + "_s2") || "{}"); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(LAB)); localStorage.setItem(KEY + "_s2", JSON.stringify(s2seen)); } catch (e) {} };
+try { $("who").value = localStorage.getItem(KEY + "_who") || ""; } catch (e) {}
+$("who").oninput = () => { try { localStorage.setItem(KEY + "_who", $("who").value); } catch (e) {} };
+
+const map = window.L.map("map", { zoomControl: true, attributionControl: true });
+let base = null, square = null;
+// Wayback tiles stop at a zoom that varies by place and release (often 17 around Manaus):
+// probe the tile under the point from zoom 19 down and use the deepest one that exists as
+// the native zoom (finer zooms are enlarged from it), so the map is never black.
+const nativeZoom = {};
+function tileXY(lat, lon, z) {
+  const n = 2 ** z, r = lat * Math.PI / 180;
+  return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n)];
+}
+function probe(rel, it) {
+  const k = rel + "|" + it.id;
+  if (nativeZoom[k]) return Promise.resolve(nativeZoom[k]);
+  const tryZ = z => new Promise(res => {
+    if (z < 13) return res(13);
+    const [x, y] = tileXY(it.lat, it.lon, z), img = new Image();
+    img.onload = () => res(z);
+    img.onerror = () => res(tryZ(z - 1));
+    img.src = WB(rel).replace("{z}", z).replace("{y}", y).replace("{x}", x);
+  });
+  return tryZ(19).then(z => (nativeZoom[k] = z));
+}
+async function setImage(opt) {
+  cur = opt;
+  const it = ITEMS[i];
+  const nz = opt.s2 ? 15 : await probe(opt.rel, it);
+  if (cur !== opt || ITEMS[i] !== it) return;   // user moved on while probing
+  if (base) map.removeLayer(base);
+  base = opt.s2
+    ? window.L.tileLayer(S2, { maxNativeZoom: 15, maxZoom: 21, attribution: "Sentinel-2 cloudless 2021 by EOX (modified Copernicus Sentinel data 2021)" })
+    : window.L.tileLayer(WB(opt.rel), { maxNativeZoom: nz, maxZoom: 21, attribution: `Esri World Imagery Wayback (native zoom ${nz})` });
+  base.addTo(map);
+  if (opt.s2) { s2seen[ITEMS[i].id] = true; save(); }
+  document.querySelectorAll("#imgs button").forEach(b => b.classList.toggle("on", b._opt === opt));
+}
+
+CONF.forEach((c, k) => {
+  const b = document.createElement("button");
+  b.innerHTML = `<kbd>${CONF_KEYS[k]}</kbd>${c}`; b.dataset.c = c; b.onclick = () => setConf(c);
+  $("conf").appendChild(b);
+});
+function setConf(c) { conf = c; document.querySelectorAll("#conf button").forEach(b => b.classList.toggle("on", b.dataset.c === c)); $("msg").textContent = ""; }
+CLASSES.forEach((c, k) => {
+  const b = document.createElement("button");
+  b.className = "lbl"; b.innerHTML = `<kbd>${k + 1}</kbd>${c}`; b.dataset.c = c; b.onclick = () => setLab(c);
+  $("btns").appendChild(b);
+});
+
+function show() {
+  const it = ITEMS[i], lab = LAB[it.id];
+  $("pos").textContent = `${i + 1} / ${ITEMS.length} · labelled ${Object.keys(LAB).length}`;
+  $("info").textContent = `${it.id} · ${it.lat.toFixed(5)}, ${it.lon.toFixed(5)}` + (it.opts.length ? "" : " · no dated VHR image: use Google Earth");
+  const imgs = $("imgs"); imgs.querySelectorAll("button").forEach(b => b.remove());
+  const opts = it.opts.map(o => ({ ...o, label: `${o.date} · ${o.sensor || "?"}${o.res ? " " + o.res + " m" : ""}` }));
+  opts.push({ s2: true, label: "Sentinel-2 2021 (only if ambiguous)" });
+  opts.forEach(o => { const b = document.createElement("button"); b.textContent = o.label; b._opt = o; if (o.s2) b.className = "s2"; b.onclick = () => setImage(o); imgs.appendChild(b); });
+  map.setView([it.lat, it.lon], 18);
+  if (square) map.removeLayer(square);
+  square = window.L.polygon(it.sq, { color: "#ffe600", weight: 2, fill: false }).addTo(map);
+  setImage(lab && lab.image_idx != null && opts[lab.image_idx] ? opts[lab.image_idx] : (it.best >= 0 ? opts[it.best] : opts[opts.length - 1]));
+  setConf(lab ? lab.confidence : null);
+  $("note").value = (lab && lab.note) || "";
+  document.querySelectorAll("#btns button").forEach(b => b.classList.toggle("on", !!(lab && lab.label === b.dataset.c)));
+  $("gmaps").href = `https://www.google.com/maps/@${it.lat},${it.lon},150m/data=!3m1!1e3`;
+  $("gearth").href = `https://earth.google.com/web/@${it.lat},${it.lon},0a,250d,35y,0h,0t,0r`;
+}
+function setLab(c) {
+  if (!conf) { $("msg").textContent = "Choose a confidence first (q / w / e)."; return; }
+  const it = ITEMS[i], opts = Array.from(document.querySelectorAll("#imgs button")).map(b => b._opt);
+  LAB[it.id] = { label: c, confidence: conf, note: $("note").value, who: $("who").value, t: new Date().toISOString(),
+               image_source: cur.s2 ? "Sentinel-2 cloudless 2021 (EOX)" : `Esri Wayback ${cur.release} (${cur.sensor || "?"}, ${cur.res || "?"} m)`,
+               image_date: cur.s2 ? "2021" : cur.date, image_idx: opts.indexOf(cur) };
+  save();
+  if (i < ITEMS.length - 1) i++;
+  show();
+}
+$("note").oninput = () => { const s = ITEMS[i].id; if (LAB[s]) { LAB[s].note = $("note").value; save(); } };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.key >= "1" && e.key <= "6") setLab(CLASSES[+e.key - 1]);
+  else if (CONF_KEYS.includes(e.key)) setConf(CONF[CONF_KEYS.indexOf(e.key)]);
+  else if (e.key === "ArrowRight" && i < ITEMS.length - 1) { i++; show(); }
+  else if (e.key === "ArrowLeft" && i > 0) { i--; show(); }
+  else if (e.key === "n") { const j = ITEMS.findIndex(it => !LAB[it.id]); if (j >= 0) { i = j; show(); } }
+});
+$("exp").onclick = () => {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""').replace(/\n/g, " ")}"`;
+  const rows = [["point_id", "label", "confidence", "image_source", "image_date", "sentinel2_used", "notes", "who", "t"]].concat(
+    ITEMS.filter(it => LAB[it.id]).map(it => { const l = LAB[it.id];
+      return [it.id, l.label, l.confidence, l.image_source, l.image_date, s2seen[it.id] ? "yes" : "no", l.note, l.who, l.t].map(q); }));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
+  a.download = `${KEY}_${$("who").value || "anon"}.csv`;
+  a.click();
+};
+{ const j = ITEMS.findIndex(it => !LAB[it.id]); i = j >= 0 ? j : 0; }
+show();
+</script>
+</body>
+</html>

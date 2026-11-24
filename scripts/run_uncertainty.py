@@ -39,7 +39,8 @@ from geoembeddings import splitting
 from geoembeddings.config import RESULTS_ROOT
 from geoembeddings.regions import bern, madrid, manaus
 from geoembeddings.shared_points import build_intersected_tables
-from geoembeddings.uncertainty import bootstrap_ci, format_report, mcnemar_test, refit_test_model
+from geoembeddings.uncertainty import (block_bootstrap_ci, bootstrap_ci, format_block_report, format_report,
+                                       mcnemar_test, paired_block_bootstrap, refit_test_model)
 
 REGIONS = {"bern": bern, "madrid": madrid, "manaus": manaus}
 BLOCK_SIZE_M = 2000
@@ -47,10 +48,11 @@ BLOCK_SIZE_M = 2000
 
 def _split_with_pid(X, y, pid, lon, lat, strategy, cfg):
     """Random or spatial-block split, splitting `pid` consistently alongside X/y so the
-    resulting test set can be paired against another embedding's by point_id.
+    resulting test set can be paired against another embedding's by point_id. Also returns
+    the spatial block of each test point (None for the random split), for the block bootstrap.
     """
     if strategy == "random":
-        return train_test_split(X, y, pid, test_size=0.2, random_state=cfg.random_state, stratify=y)
+        return (*train_test_split(X, y, pid, test_size=0.2, random_state=cfg.random_state, stratify=y), None)
 
     block_id = splitting.make_spatial_blocks(lon, lat, cfg.metric_epsg, BLOCK_SIZE_M)
     cv = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=cfg.random_state)
@@ -59,6 +61,7 @@ def _split_with_pid(X, y, pid, lon, lat, strategy, cfg):
         X.iloc[train_idx], X.iloc[test_idx],
         y.iloc[train_idx], y.iloc[test_idx],
         pid.iloc[train_idx], pid.iloc[test_idx],
+        block_id.iloc[test_idx].reset_index(drop=True),
     )
 
 
@@ -84,7 +87,7 @@ def build_shared_splits(region_module, hyperparam_root, strategy):
     for embedding_name, (table, band_cols) in tables.items():
         X, y, pid = table[band_cols], table["value"], table["point_id"]
         lon, lat = table["lon"], table["lat"]
-        X_train, X_test, y_train, y_test, pid_train, pid_test = _split_with_pid(
+        X_train, X_test, y_train, y_test, pid_train, pid_test, block_test = _split_with_pid(
             X, y, pid, lon, lat, strategy, cfg
         )
 
@@ -96,6 +99,7 @@ def build_shared_splits(region_module, hyperparam_root, strategy):
             "y_test": y_test.reset_index(drop=True),
             "y_pred": pd.Series(y_pred),
             "point_id": pid_test.reset_index(drop=True),
+            "block_id": block_test,
         }
     return splits
 
@@ -116,7 +120,7 @@ def build_split(region_module, embedding_name, hyperparam_root, strategy):
 
     X, y, pid = table[feature_cols], table["value"], table["point_id"]
     lon, lat = table["lon"], table["lat"]
-    X_train, X_test, y_train, y_test, pid_train, pid_test = _split_with_pid(
+    X_train, X_test, y_train, y_test, pid_train, pid_test, block_test = _split_with_pid(
         X, y, pid, lon, lat, strategy, cfg
     )
 
@@ -129,6 +133,7 @@ def build_split(region_module, embedding_name, hyperparam_root, strategy):
         "y_test": y_test.reset_index(drop=True),
         "y_pred": pd.Series(y_pred),
         "point_id": pid_test.reset_index(drop=True),
+        "block_id": block_test,
     }
 
 
@@ -137,12 +142,18 @@ def main():
     parser.add_argument("--region", choices=list(REGIONS) + ["all"], default="all")
     parser.add_argument("--source", choices=["v1", "spatial_block"], default="v1",
                          help="v1 = random-split baseline; spatial_block = spatial-block CV")
+    parser.add_argument("--bootstrap", choices=["point", "block"], default="point",
+                         help="block = resample whole spatial blocks and replace McNemar by a paired "
+                              "block bootstrap (round 2, Reviewer #2); requires --source spatial_block")
     args = parser.parse_args()
+    if args.bootstrap == "block" and args.source != "spatial_block":
+        parser.error("--bootstrap block requires --source spatial_block")
     regions_to_run = list(REGIONS) if args.region == "all" else [args.region]
     strategy = "random" if args.source == "v1" else "spatial_block"
 
     hyperparam_root = RESULTS_ROOT / ("v1" if args.source == "v1" else "v2/spatial_block")
-    out_root = RESULTS_ROOT / "v2" / ("bootstrap_ci" if args.source == "v1" else "bootstrap_ci_spatial_block")
+    out_root = RESULTS_ROOT / "v2" / ("bootstrap_ci" if args.source == "v1" else
+                                      "bootstrap_ci_block" if args.bootstrap == "block" else "bootstrap_ci_spatial_block")
     out_root.mkdir(parents=True, exist_ok=True)
 
     summary = {}
@@ -156,6 +167,30 @@ def main():
                 embedding: build_split(region_module, embedding, hyperparam_root, strategy)
                 for embedding in ("tessera", "alphaearth")
             }
+
+        if args.bootstrap == "block":
+            out_dir = out_root / region_name
+            out_dir.mkdir(parents=True, exist_ok=True)
+            t, a = splits["tessera"], splits["alphaearth"]
+            pred = pd.DataFrame({"point_id": t["point_id"], "block_id": t["block_id"], "y_true": t["y_test"],
+                                 "pred_tessera": t["y_pred"]}).merge(
+                pd.DataFrame({"point_id": a["point_id"], "block_id_a": a["block_id"], "y_true_a": a["y_test"],
+                              "pred_alphaearth": a["y_pred"]}), on="point_id", how="inner")
+            assert (pred.y_true == pred.y_true_a).all() and (pred.block_id == pred.block_id_a).all()
+            pred = pred.drop(columns=["y_true_a", "block_id_a"])
+            pred.to_csv(out_dir / "test_predictions.csv", index=False)  # reused for the Sentinel baseline
+            block_results = {e: block_bootstrap_ci(s["y_test"], s["y_pred"], s["block_id"]) for e, s in splits.items()}
+            paired_result = paired_block_bootstrap(pred.y_true, pred.pred_tessera, pred.pred_alphaearth, pred.block_id)
+            report = format_block_report(region_name, block_results, paired_result)
+            report += (f"\nPaired coverage: {len(pred)} shared points out of {len(t['y_test'])} (tessera) / "
+                       f"{len(a['y_test'])} (alphaearth) test points.\n")
+            print(report)
+            (out_dir / "report.txt").write_text(report)
+            with open(out_dir / "results.json", "w") as f:
+                json.dump({"block_bootstrap": block_results, "paired_block_bootstrap": paired_result},
+                          f, indent=2, default=str)
+            summary[region_name] = {"block_bootstrap": block_results, "paired": paired_result}
+            continue
 
         bootstrap_results = {
             embedding: bootstrap_ci(s["y_test"], s["y_pred"]) for embedding, s in splits.items()

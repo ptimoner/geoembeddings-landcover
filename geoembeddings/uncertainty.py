@@ -78,6 +78,74 @@ def bootstrap_ci(y_true, y_pred, n_boot=1000, random_state=42, ci=(2.5, 97.5)):
     }
 
 
+def _block_index(blocks):
+    """Row indices of each spatial block, for resampling whole blocks."""
+    blocks = pd.Series(np.asarray(blocks))
+    return [np.asarray(ix) for ix in blocks.groupby(blocks).indices.values()]
+
+
+def block_bootstrap_ci(y_true, y_pred, blocks, n_boot=1000, random_state=42, ci=(2.5, 97.5)):
+    """Block bootstrap for spatial-block test sets (RSASE-D round 2, Reviewer #2): whole
+    spatial blocks are resampled with replacement, so that the spatial dependence between
+    points of the same block is kept and the CI is not underestimated.
+    """
+    y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
+    members = _block_index(blocks)
+    rng = np.random.default_rng(random_state)
+
+    boot_f1, boot_acc = [], []
+    for _ in range(n_boot):
+        idx = np.concatenate([members[k] for k in rng.integers(0, len(members), size=len(members))])
+        boot_f1.append(f1_score(y_true[idx], y_pred[idx], average="macro", zero_division=0))
+        boot_acc.append(accuracy_score(y_true[idx], y_pred[idx]))
+
+    return {
+        "f1_macro": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
+        "f1_macro_ci": tuple(float(v) for v in np.percentile(boot_f1, ci)),
+        "accuracy": float(accuracy_score(y_true, y_pred)),
+        "accuracy_ci": tuple(float(v) for v in np.percentile(boot_acc, ci)),
+        "n_boot": n_boot,
+        "n_test": int(len(y_true)),
+        "n_blocks": len(members),
+    }
+
+
+def paired_block_bootstrap(y_true, y_pred_a, y_pred_b, blocks, n_boot=1000, random_state=42,
+                           ci=(2.5, 97.5)):
+    """Paired comparison of two models on the same test points, replacing McNemar (which
+    assumes independent points): the same resampled blocks are scored for both models, and
+    the CI of the difference A - B in accuracy and macro-F1 is reported. The two-sided
+    p-value is twice the share of resampled differences on the other side of zero.
+    """
+    y_true, a, b = np.asarray(y_true), np.asarray(y_pred_a), np.asarray(y_pred_b)
+    members = _block_index(blocks)
+    rng = np.random.default_rng(random_state)
+
+    def scores(idx):
+        return (accuracy_score(y_true[idx], a[idx]) - accuracy_score(y_true[idx], b[idx]),
+                f1_score(y_true[idx], a[idx], average="macro", zero_division=0)
+                - f1_score(y_true[idx], b[idx], average="macro", zero_division=0))
+
+    d_acc, d_f1 = scores(np.arange(len(y_true)))
+    boot = np.array([scores(np.concatenate([members[k] for k in rng.integers(0, len(members), size=len(members))]))
+                     for _ in range(n_boot)])
+
+    def p_two_sided(v):
+        return float(min(1.0, 2 * min((v <= 0).mean(), (v >= 0).mean())))
+
+    return {
+        "n_points": int(len(y_true)),
+        "n_blocks": len(members),
+        "diff_accuracy": float(d_acc),
+        "diff_accuracy_ci": tuple(float(v) for v in np.percentile(boot[:, 0], ci)),
+        "p_accuracy": p_two_sided(boot[:, 0]),
+        "diff_f1_macro": float(d_f1),
+        "diff_f1_macro_ci": tuple(float(v) for v in np.percentile(boot[:, 1], ci)),
+        "p_f1_macro": p_two_sided(boot[:, 1]),
+        "n_boot": n_boot,
+    }
+
+
 def mcnemar_test(y_true, y_pred_a, y_pred_b):
     """Paired significance test on whether model A and model B differ, based on the
     2x2 table of (both correct / A only / B only / both wrong) over the SAME points.
@@ -110,6 +178,24 @@ def mcnemar_test(y_true, y_pred_a, y_pred_b):
         "chi2_statistic": float(chi2_stat),
         "chi2_p": chi2_p,
     }
+
+
+def format_block_report(region, block_results, paired_result):
+    lines = [f"Block-bootstrap uncertainty & paired comparison — {region}", "=" * 40, ""]
+    for embedding, s in block_results.items():
+        lines.append(f"[{embedding}] block bootstrap 95% CI (n_boot={s['n_boot']}, "
+                     f"n_test={s['n_test']}, n_blocks={s['n_blocks']})")
+        lines.append(f"  F1-macro: {s['f1_macro']:.3f} (95% CI: {s['f1_macro_ci'][0]:.3f}-{s['f1_macro_ci'][1]:.3f})")
+        lines.append(f"  Accuracy: {s['accuracy']:.3f} (95% CI: {s['accuracy_ci'][0]:.3f}-{s['accuracy_ci'][1]:.3f})")
+        lines.append("")
+    p = paired_result
+    lines.append(f"TESSERA - AlphaEarth, paired block bootstrap ({p['n_points']} points, {p['n_blocks']} blocks)")
+    lines.append(f"  d accuracy: {p['diff_accuracy']:+.3f} (95% CI: {p['diff_accuracy_ci'][0]:+.3f} to "
+                 f"{p['diff_accuracy_ci'][1]:+.3f}), p = {p['p_accuracy']:.3f}")
+    lines.append(f"  d F1-macro: {p['diff_f1_macro']:+.3f} (95% CI: {p['diff_f1_macro_ci'][0]:+.3f} to "
+                 f"{p['diff_f1_macro_ci'][1]:+.3f}), p = {p['p_f1_macro']:.3f}")
+    lines.append("")
+    return "\n".join(lines)
 
 
 def format_report(region, bootstrap_results, mcnemar_result):
