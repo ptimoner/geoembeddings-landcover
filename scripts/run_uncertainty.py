@@ -140,11 +140,11 @@ def build_split(region_module, embedding_name, hyperparam_root, strategy):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--region", choices=list(REGIONS) + ["all"], default="all")
-    parser.add_argument("--source", choices=["v1", "spatial_block"], default="v1",
-                         help="v1 = random-split baseline; spatial_block = spatial-block CV")
-    parser.add_argument("--bootstrap", choices=["point", "block"], default="point",
-                         help="block = resample whole spatial blocks and replace McNemar by a paired "
-                              "block bootstrap (round 2, Reviewer #2); requires --source spatial_block")
+    parser.add_argument("--source", choices=["v1", "spatial_block"], default="spatial_block",
+                         help="spatial_block = models of the article (default); v1 = earlier random-split models")
+    parser.add_argument("--bootstrap", choices=["point", "block"], default="block",
+                         help="block (default, article) = resample whole 2 km blocks, with a paired block "
+                              "bootstrap test; point = resample individual points, with McNemar's test")
     args = parser.parse_args()
     if args.bootstrap == "block" and args.source != "spatial_block":
         parser.error("--bootstrap block requires --source spatial_block")

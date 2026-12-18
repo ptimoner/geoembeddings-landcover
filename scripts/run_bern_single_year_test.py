@@ -1,14 +1,5 @@
-"""Actually runs the comparison the paper's Methods section claims but never reports
-(RSASE-D Major #5): "representative sampling across multiple years was found to improve
-model performance compared to using non-exhaustive data from a single year."
-
-This is a DIFFERENT test from run_bern_temporal.py (which compares multi-year-vs-2020
-against 2020/2021-year-matched - a temporal-*alignment* question). This one isolates
-sample *exhaustiveness*: GEOSTAT reference restricted to FJ==2020 only (a single rotating-
-panel year, "non-exhaustive") vs. the current default (FJ 2013-2020, "representative
-multi-year"), both matched to the same 2020 AlphaEarth embedding, same 20,000-point
-budget, same spatial-block CV - so the only thing that differs is how many distinct
-survey years the reference points are drawn from.
+"""Bern: multi-year (2013-2020) vs single-year (2020 survey only) reference sampling,
+AlphaEarth, spatial-block split (article, Section 2.4.1).
 
 Reports full per-class breakdown, not just aggregate OA/F1, since rare classes are the
 most likely to be starved by single-year (rotating-panel) sampling even if common classes

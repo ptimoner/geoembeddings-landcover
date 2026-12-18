@@ -6,13 +6,10 @@ library(ggpubr)  # for stat_compare_means
 library(cowplot)
 library(colorspace)
 
-# --- Only change from the original plots.R: input/output paths (Linux, not OneDrive),
-# --- and the final ESA-sheet-dependent barplot section is omitted (out of scope for this
-# --- review response - no ESA region-control data to feed it). All plotting/styling code
-# --- below is unchanged from the original.
-# Run from the repo root, or adjust these paths - both are relative to it by default.
-path <- "results/review_figures/results_for_R.xlsx"
-out_dir <- "results/review_figures/"
+# Figures 3 and 4 of the article (spatial-block results).
+# Run from the repo root after scripts/build_review_figures.py, or adjust these paths.
+path <- "results/v2/review_figures/results_for_R.xlsx"
+out_dir <- "results/v2/review_figures/"
 b_size <- 30
 data <- read_excel(path, sheet = "Sheet1")
 print(data)
@@ -32,10 +29,10 @@ df_long <- df_long %>%
   mutate(
     Category = recode(
       Category,
-      "Cat1" = "Artifical Surface",
+      "Cat1" = "Artificial Surfaces",
       "Cat2" = "Cultivated Vegetation",
       "Cat3" = "Natural Vegetation",
-      "Cat4" = "Bare Area",
+      "Cat4" = "Bare Areas",
       "Cat5" = "Water"
     )
   )
@@ -55,7 +52,7 @@ df_long <- df_long %>%
   )
 
 df_long$Embedding <- factor(df_long$Embedding, levels = c("TESSERA", "AlphaEarth"))
-df_long$Category <- factor(df_long$Category, levels = c("Artifical Surface", "Cultivated Vegetation", "Natural Vegetation", "Bare Area", "Water"))
+df_long$Category <- factor(df_long$Category, levels = c("Artificial Surfaces", "Cultivated Vegetation", "Natural Vegetation", "Bare Areas", "Water"))
 
 # Your colors
 my_colors <- c("#008080", "#009d8a", "#00bb89", "#3ed47e", "#7ee867", "#bff645", "#ffff00")

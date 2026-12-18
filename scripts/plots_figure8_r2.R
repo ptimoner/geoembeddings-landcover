@@ -1,7 +1,7 @@
 library(ggplot2)
 library(cowplot)
 
-# Figure 8 (round 2, Reviewer #2 comment 3), replacing the region control bar plots.
+# Figure 8 of the article: reference swap (A) and accuracy by local heterogeneity (B).
 # A: reference-swap experiment (python/run_reference_swap.py): OA of models trained with the
 #    in situ reference or with ESA WorldCover, evaluated on the same in situ spatial-block test
 #    points against the in situ labels and against the WorldCover labels (95% block-bootstrap CI).

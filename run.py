@@ -18,7 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description="Geo-embeddings land-cover Random Forest pipeline")
     parser.add_argument("--region", choices=list(REGIONS) + ["all"], default="all")
     parser.add_argument("--embedding", choices=["tessera", "alphaearth", "both"], default="both")
-    parser.add_argument("--cv", choices=["random", "spatial_block"], default="random",
+    parser.add_argument("--cv", choices=["random", "spatial_block"], default="spatial_block",
                          help="random = paper's published split; spatial_block = holds out whole "
                               "spatial tiles instead of individual points")
     parser.add_argument("--block-size-m", type=float, default=2000)
