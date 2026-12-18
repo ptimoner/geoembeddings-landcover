@@ -110,3 +110,7 @@ A single random seed (`random_state = 42`) is used for sampling, train/test spli
 cross-validation folds and Random Forest fitting; the Manaus validation sample uses seed
 2026. Spatial blocks are defined in EPSG:2056 (Bern), EPSG:32630 (Madrid) and EPSG:32721
 (Manaus).
+
+## License
+
+The code is released under the MIT License (see `LICENSE`).
